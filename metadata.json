@@ -1,0 +1,6 @@
+{
+  "name": "ClientPulse",
+  "description": "Client discovery, automated outreach messaging, and integrated CRM for small business owners and freelancers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,306 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidBusinessProfile(data) {
+      return data.userId is string &&
+             data.accountType in ['OWNER', 'CLIENT'] &&
+             data.businessName is string && data.businessName.size() <= 80 &&
+             data.serviceOffering is string && data.serviceOffering.size() <= 250 &&
+             data.targetAudience is string && data.targetAudience.size() <= 200 &&
+             data.defaultSignature is string && data.defaultSignature.size() <= 120 &&
+             data.workspaceCode is string && data.workspaceCode.size() <= 16;
+    }
+
+    function isValidWorkspaceListing(data) {
+      return data.ownerId is string &&
+             data.workspaceCode is string && data.workspaceCode.size() >= 4 && data.workspaceCode.size() <= 16 &&
+             data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80 &&
+             data.serviceOffering is string && data.serviceOffering.size() <= 250 &&
+             data.budgetRange is string && data.budgetRange.size() <= 60 &&
+             data.active is bool;
+    }
+
+    function isValidEngagement(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128 &&
+             data.workspaceCode is string && data.workspaceCode.size() >= 1 && data.workspaceCode.size() <= 16 &&
+             data.ownerBusinessName is string && data.ownerBusinessName.size() >= 1 && data.ownerBusinessName.size() <= 80 &&
+             data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100 &&
+             data.clientCompany is string && data.clientCompany.size() <= 100 &&
+             data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 120 &&
+             data.stage in ['LEAD', 'CONTACTED', 'PROPOSAL', 'WON', 'LOST'] &&
+             data.dealValue is int && data.dealValue >= 0 && data.dealValue <= 100000000 &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.ownerId in data.memberUids && data.clientUid in data.memberUids;
+    }
+
+    function isValidEngagementMessage(data) {
+      return data.engagementId is string && data.engagementId.size() >= 1 && data.engagementId.size() <= 128 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+             data.senderRole in ['OWNER', 'CLIENT'] &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000;
+    }
+
+    function isValidClient(data) {
+      return data.userId is string &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.company is string && data.company.size() <= 100 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.phone is string && data.phone.size() <= 40 &&
+             data.niche is string && data.niche.size() <= 80 &&
+             data.stage in ['LEAD', 'CONTACTED', 'PROPOSAL', 'WON', 'LOST'] &&
+             data.dealValue is int && data.dealValue >= 0 && data.dealValue <= 100000000 &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.sequenceId is string && data.sequenceId.size() <= 128 &&
+             data.sequenceName is string && data.sequenceName.size() <= 100 &&
+             data.sequenceStep is int && data.sequenceStep >= 0 && data.sequenceStep <= 20 &&
+             data.automationActive is bool &&
+             data.nextFollowUpEpochMs is int && data.nextFollowUpEpochMs >= 0 &&
+             data.lastContactedEpochMs is int && data.lastContactedEpochMs >= 0;
+    }
+
+    function isValidSequence(data) {
+      return data.userId is string &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.channel in ['EMAIL', 'SMS', 'MULTI'] &&
+             data.targetNiche is string && data.targetNiche.size() <= 100 &&
+             data.active is bool &&
+             data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 10 &&
+             data.steps[0] is map;
+    }
+
+    function isValidActivity(data) {
+      return data.userId is string &&
+             data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100 &&
+             data.type in ['EMAIL', 'SMS', 'CALL', 'NOTE', 'STAGE_CHANGE', 'SEQUENCE'] &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'accountType', 'businessName', 'serviceOffering', 'targetAudience', 'defaultSignature', 'workspaceCode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'accountType', 'businessName', 'serviceOffering', 'targetAudience', 'defaultSignature', 'workspaceCode', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidBusinessProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidBusinessProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['accountType', 'businessName', 'serviceOffering', 'targetAudience', 'defaultSignature', 'workspaceCode', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /clients/{clientId} {
+        allow get: if isOwner(userId) && isValidId(clientId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(clientId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'name', 'company', 'email', 'phone', 'niche', 'stage', 'dealValue', 'notes', 'sequenceId', 'sequenceName', 'sequenceStep', 'automationActive', 'nextFollowUpEpochMs', 'lastContactedEpochMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'company', 'email', 'phone', 'niche', 'stage', 'dealValue', 'notes', 'sequenceId', 'sequenceName', 'sequenceStep', 'automationActive', 'nextFollowUpEpochMs', 'lastContactedEpochMs', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidClient(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(clientId) &&
+                         isValidClient(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['sequenceId', 'sequenceName', 'sequenceStep', 'automationActive', 'nextFollowUpEpochMs', 'lastContactedEpochMs', 'stage', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'company', 'email', 'phone', 'niche', 'stage', 'dealValue', 'notes', 'sequenceId', 'sequenceName', 'sequenceStep', 'automationActive', 'nextFollowUpEpochMs', 'lastContactedEpochMs', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(clientId);
+      }
+
+      match /sequences/{sequenceId} {
+        allow get: if isOwner(userId) && isValidId(sequenceId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sequenceId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'channel', 'targetNiche', 'active', 'steps', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'channel', 'targetNiche', 'active', 'steps', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSequence(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(sequenceId) &&
+                         isValidSequence(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'channel', 'targetNiche', 'active', 'steps', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(sequenceId);
+      }
+
+      match /activities/{activityId} {
+        allow get: if isOwner(userId) && isValidId(activityId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(activityId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'clientId', 'clientName', 'type', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'clientId', 'clientName', 'type', 'summary', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidActivity(incoming()) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/clients/$(incoming().clientId));
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(activityId);
+      }
+    }
+
+    match /workspaces/{workspaceCode} {
+      allow get: if isSignedIn() && isValidId(workspaceCode);
+      allow list: if isSignedIn() && (resource.data.active == true || resource.data.ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(workspaceCode) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().workspaceCode == workspaceCode &&
+                       incoming().keys().hasAll(['ownerId', 'workspaceCode', 'businessName', 'serviceOffering', 'budgetRange', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'workspaceCode', 'businessName', 'serviceOffering', 'budgetRange', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidWorkspaceListing(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(workspaceCode) &&
+                       isValidWorkspaceListing(incoming()) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().workspaceCode == existing().workspaceCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'serviceOffering', 'budgetRange', 'active', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(workspaceCode) && existing().ownerId == request.auth.uid;
+    }
+
+    match /engagements/{engagementId} {
+      allow get: if isSignedIn() &&
+                    isValidId(engagementId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(engagementId) &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['ownerId', 'clientUid', 'workspaceCode', 'ownerBusinessName', 'clientName', 'clientCompany', 'projectTitle', 'stage', 'dealValue', 'notes', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'clientUid', 'workspaceCode', 'ownerBusinessName', 'clientName', 'clientCompany', 'projectTitle', 'stage', 'dealValue', 'notes', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidEngagement(incoming()) &&
+                       exists(/databases/$(database)/documents/workspaces/$(incoming().workspaceCode)) &&
+                       get(/databases/$(database)/documents/workspaces/$(incoming().workspaceCode)).data.ownerId == incoming().ownerId;
+
+      allow update: if isSignedIn() &&
+                       isValidId(engagementId) &&
+                       isValidEngagement(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().clientUid == existing().clientUid &&
+                       incoming().workspaceCode == existing().workspaceCode &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Owner tier: manage deal stage, dealValue, projectTitle, notes
+                         (request.auth.uid == existing().ownerId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'dealValue', 'projectTitle', 'notes', 'updatedAt'])) ||
+                         // Client tier: update brief notes/title or accept a PROPOSAL into WON
+                         (request.auth.uid == existing().clientUid &&
+                          (
+                            incoming().diff(existing()).affectedKeys().hasOnly(['projectTitle', 'notes', 'updatedAt']) ||
+                            (existing().stage == 'PROPOSAL' && incoming().stage == 'WON' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'updatedAt']))
+                          ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(engagementId) && request.auth.uid == existing().ownerId;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(engagementId) &&
+                      isValidId(messageId) &&
+                      request.auth.uid in existing().memberUids &&
+                      request.auth.uid in get(/databases/$(database)/documents/engagements/$(engagementId)).data.memberUids;
+
+        allow list: if isSignedIn() &&
+                       isValidId(engagementId) &&
+                       request.auth.uid in resource.data.memberUids &&
+                       request.auth.uid in get(/databases/$(database)/documents/engagements/$(engagementId)).data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(engagementId) &&
+                         isValidId(messageId) &&
+                         incoming().engagementId == engagementId &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['engagementId', 'senderId', 'senderName', 'senderRole', 'memberUids', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['engagementId', 'senderId', 'senderName', 'senderRole', 'memberUids', 'body', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidEngagementMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/engagements/$(engagementId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/engagements/$(engagementId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/engagements/$(engagementId)).data.memberUids;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(engagementId) && isValidId(messageId) && request.auth.uid == existing().senderId;
+      }
+    }
+  }
+}

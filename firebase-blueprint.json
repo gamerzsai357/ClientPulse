@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "BusinessProfile": {
+      "title": "BusinessProfile",
+      "description": "User profile supporting both Business Owner / Freelancer and Client roles.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "accountType": { "type": "string", "enum": ["OWNER", "CLIENT"], "description": "Primary workspace role" },
+        "businessName": { "type": "string", "description": "Business, studio, or client name" },
+        "serviceOffering": { "type": "string", "description": "Owner service offer or client project need" },
+        "targetAudience": { "type": "string", "description": "Ideal client profile or target market" },
+        "defaultSignature": { "type": "string", "description": "Default sign-off appended to outreach messages" },
+        "workspaceCode": { "type": "string", "description": "Shareable owner workspace code for client connection" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "accountType", "businessName", "serviceOffering", "targetAudience", "defaultSignature", "workspaceCode", "createdAt", "updatedAt"]
+    },
+    "WorkspaceListing": {
+      "title": "WorkspaceListing",
+      "description": "Non-PII owner service workspace listing addressable by workspaceCode.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "workspaceCode": { "type": "string", "description": "Unique workspace invite code" },
+        "businessName": { "type": "string", "description": "Public business or studio name" },
+        "serviceOffering": { "type": "string", "description": "Services offered" },
+        "budgetRange": { "type": "string", "description": "Typical project budget range in INR" },
+        "active": { "type": "boolean", "description": "Whether listed in the client directory" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "workspaceCode", "businessName", "serviceOffering", "budgetRange", "active", "createdAt", "updatedAt"]
+    },
+    "Engagement": {
+      "title": "Engagement",
+      "description": "Shared deal and collaboration portal record between an Owner and a Client.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "clientUid": { "type": "string" },
+        "workspaceCode": { "type": "string" },
+        "ownerBusinessName": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientCompany": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "stage": { "type": "string", "enum": ["LEAD", "CONTACTED", "PROPOSAL", "WON", "LOST"] },
+        "dealValue": { "type": "integer", "description": "Deal value in Indian Rupees (INR)" },
+        "notes": { "type": "string" },
+        "memberUids": { "type": "array", "description": "Two-element list [ownerId, clientUid]" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "clientUid", "workspaceCode", "ownerBusinessName", "clientName", "clientCompany", "projectTitle", "stage", "dealValue", "notes", "memberUids", "createdAt", "updatedAt"]
+    },
+    "EngagementMessage": {
+      "title": "EngagementMessage",
+      "description": "Two-way message between Owner and Client inside a shared Engagement.",
+      "type": "object",
+      "properties": {
+        "engagementId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["OWNER", "CLIENT"] },
+        "memberUids": { "type": "array", "description": "Denormalized [ownerId, clientUid] from parent Engagement" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["engagementId", "senderId", "senderName", "senderRole", "memberUids", "body", "createdAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Owner private CRM lead or client record with pipeline stage and automated follow-up schedule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "company": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "niche": { "type": "string" },
+        "stage": { "type": "string", "enum": ["LEAD", "CONTACTED", "PROPOSAL", "WON", "LOST"] },
+        "dealValue": { "type": "integer" },
+        "notes": { "type": "string" },
+        "sequenceId": { "type": "string" },
+        "sequenceName": { "type": "string" },
+        "sequenceStep": { "type": "integer" },
+        "automationActive": { "type": "boolean" },
+        "nextFollowUpEpochMs": { "type": "integer" },
+        "lastContactedEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "name", "company", "email", "phone", "niche", "stage",
+        "dealValue", "notes", "sequenceId", "sequenceName", "sequenceStep",
+        "automationActive", "nextFollowUpEpochMs", "lastContactedEpochMs",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "OutreachSequence": {
+      "title": "OutreachSequence",
+      "description": "Multi-step automated messaging sequence with timing delays and personalization tokens.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "channel": { "type": "string", "enum": ["EMAIL", "SMS", "MULTI"] },
+        "targetNiche": { "type": "string" },
+        "active": { "type": "boolean" },
+        "steps": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "channel", "targetNiche", "active", "steps", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable CRM activity and sent outreach message history entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "type": { "type": "string", "enum": ["EMAIL", "SMS", "CALL", "NOTE", "STAGE_CHANGE", "SEQUENCE"] },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "clientId", "clientName", "type", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/BusinessProfile" },
+      "description": "User profile and role configuration"
+    },
+    "/users/{userId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Owner private CRM client pipeline records"
+    },
+    "/users/{userId}/sequences/{sequenceId}": {
+      "schema": { "$ref": "#/entities/OutreachSequence" },
+      "description": "Owner automated messaging sequences"
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Owner CRM outreach touchpoint history"
+    },
+    "/workspaces/{workspaceCode}": {
+      "schema": { "$ref": "#/entities/WorkspaceListing" },
+      "description": "Non-PII owner service listings discoverable by clients"
+    },
+    "/engagements/{engagementId}": {
+      "schema": { "$ref": "#/entities/Engagement" },
+      "description": "Shared Owner-Client deal portal and inquiry records"
+    },
+    "/engagements/{engagementId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/EngagementMessage" },
+      "description": "Two-way Owner-Client conversation thread"
+    }
+  }
+}
